@@ -6,6 +6,10 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 gsap.registerPlugin(ScrollTrigger);
 
+// Mobile browsers resize the viewport as their chrome collapses. The default
+// refresh on those resizes re-measures every trigger mid-scroll.
+ScrollTrigger.config?.({ ignoreMobileResize: true });
+
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const WIPES = {
@@ -61,6 +65,9 @@ const AnimatedContent = ({
     if (typeof scroller === 'string') scroller = document.querySelector(scroller);
 
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    // Touch viewports change height while the browser chrome collapses. Refreshing
+    // every trigger on those resizes re-measures the whole page mid-scroll.
+    const touch = window.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false;
 
     const ctx = gsap.context(() => {
       const targets = stagger > 0 && el.children.length ? Array.from(el.children) : [el];
@@ -68,6 +75,11 @@ const AnimatedContent = ({
       const axis = horizontal ? 'x' : 'y';
       const sign = reverse ? -1 : 1;
       const mask = WIPES[wipe];
+      // Shorter, earlier reveal on touch: a fast flick should not land on content
+      // that is still waiting at zero opacity.
+      const travel = touch ? Math.min(distance, 28) : distance;
+      const revealDuration = touch ? Math.min(duration, 0.45) : duration;
+      const revealThreshold = touch ? Math.min(threshold, 0.02) : threshold;
 
       gsap.set(el, { visibility: 'visible' });
 
@@ -77,7 +89,7 @@ const AnimatedContent = ({
       }
 
       const from = {
-        [axis]: distance * sign,
+        [axis]: travel * sign,
         scale,
         opacity: animateOpacity ? initialOpacity : 1
       };
@@ -85,7 +97,7 @@ const AnimatedContent = ({
         [axis]: 0,
         scale: 1,
         opacity: 1,
-        duration,
+        duration: revealDuration,
         ease
       };
 
@@ -119,7 +131,7 @@ const AnimatedContent = ({
       const disappear = () => {
         if (disappearAfter <= 0) return;
         const out = {
-          [axis]: -distance * sign,
+          [axis]: -travel * sign,
           scale: 0.8,
           opacity: animateOpacity ? initialOpacity : 0,
           delay: disappearAfter,
@@ -148,14 +160,14 @@ const AnimatedContent = ({
         return;
       }
 
-      const start = `top ${(1 - threshold) * 100}%`;
+      const start = `top ${(1 - revealThreshold) * 100}%`;
 
       if (scrub) {
         ScrollTrigger.create({
           trigger: el,
           scroller,
           start,
-          end: `top ${Math.max((1 - threshold) * 100 - 45, 5)}%`,
+          end: `top ${Math.max((1 - revealThreshold) * 100 - 45, 5)}%`,
           scrub: scrub === true ? true : Math.max(Number(scrub) || 0, 0.01),
           animation: tl
         });

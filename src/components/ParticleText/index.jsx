@@ -77,6 +77,7 @@ const ParticleText = ({
   fontWeight = 800,
   fontFamily = 'inherit',
   glow = true,
+  maxDpr = 2,
   className = '',
   style
 }) => {
@@ -111,7 +112,8 @@ const ParticleText = ({
       fontSize,
       fontWeight,
       fontFamily,
-      glow
+      glow,
+      maxDpr
     };
     wakeRef.current();
   });
@@ -164,12 +166,15 @@ const ParticleText = ({
       !s.fontFamily || s.fontFamily === 'inherit'
         ? window.getComputedStyle(container).fontFamily || 'sans-serif'
         : s.fontFamily;
-    const layoutKey = s => [s.text, s.fontSize, s.fontWeight, family(s), s.density, s.maxParticles, s.fullScreen].join('|');
+    // Render at most the requested backing-store scale; touch devices cap lower
+    // so a full-viewport canvas does not rasterize 3MP+ every frame.
+    const effectiveDpr = s => Math.min(window.devicePixelRatio || 1, Math.max(1, Number(s?.maxDpr) || 2));
+    const layoutKey = s => [s.text, s.fontSize, s.fontWeight, family(s), s.density, s.maxParticles, s.fullScreen, effectiveDpr(s)].join('|');
     const sizeKey = () => {
       const textRect = container.getBoundingClientRect();
       const surface = settingsRef.current?.fullScreen ? container.closest('section') || container : container;
       const rect = surface.getBoundingClientRect();
-      return `${Math.floor(rect.width)}x${Math.floor(rect.height)}|${textRect.width}x${textRect.height}|${textRect.top - rect.top}@${Math.min(window.devicePixelRatio || 1, 2)}`;
+      return `${Math.floor(rect.width)}x${Math.floor(rect.height)}|${textRect.width}x${textRect.height}|${textRect.top - rect.top}@${effectiveDpr(settingsRef.current)}`;
     };
 
     const toRgb = value => {
@@ -582,7 +587,7 @@ const ParticleText = ({
 
       if (nextWidth <= 0 || nextHeight <= 0) return;
 
-      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextDpr = effectiveDpr(s);
       const resolvedFamily = family(s);
       let resolvedSize = resolveFontSize(s.fontSize, container, s.fontWeight, resolvedFamily);
       let font = `${s.fontWeight} ${resolvedSize}px ${resolvedFamily}`;
@@ -817,8 +822,16 @@ const ParticleText = ({
     canvas.addEventListener('pointerdown', handlePointerDown);
     canvas.addEventListener('click', handleClick);
 
+    // Mobile browsers resize the viewport while the address/tool bar collapses.
+    // Resampling the text on every one of those frames is expensive, so wait for
+    // the resize to settle before rebuilding the particle field.
+    let resizeTimer = 0;
     const resizeObserver = new ResizeObserver(() => {
-      if (sizeKey() !== requestedSize) queueSample(false);
+      if (sizeKey() === requestedSize) return;
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (alive) queueSample(false);
+      }, 200);
     });
     resizeObserver.observe(container);
     const surface = container.closest('section');
@@ -868,6 +881,7 @@ const ParticleText = ({
       canvas.removeEventListener('click', handleClick);
       if (raf) cancelAnimationFrame(raf);
       if (sampleFrame) cancelAnimationFrame(sampleFrame);
+      window.clearTimeout(resizeTimer);
     };
   }, []);
 

@@ -597,6 +597,16 @@ body:has(.homepage) {
   background: rgba(8, 8, 8, 0.94);
 }
 
+/* Live blur re-samples the content behind a fixed bar on every scroll frame.
+   Touch devices get the opaque pill instead of paying that per frame. */
+@media (hover: none) and (pointer: coarse) {
+  .homepage .home-nav-shell {
+    background: rgba(8, 8, 8, 0.94);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 .homepage .home-nav-brand {
   position: absolute;
   top: 5px;
@@ -863,7 +873,9 @@ body:has(.homepage) {
     padding-bottom: 96px;
   }
 }
-@media (max-width: 860px), (max-height: 600px) {
+/* A masked, full-viewport gradient drifting behind the hero is cheap on desktop
+   and re-rasterized on touch compositors, so coarse pointers keep it still. */
+@media (max-width: 860px), (max-height: 600px), (hover: none) and (pointer: coarse) {
   .homepage .hero-grid-bg::before {
     animation: none;
   }

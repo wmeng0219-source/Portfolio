@@ -35,6 +35,14 @@ body {
   isolation: isolate;
 }
 
+/* A fixed full-viewport blend layer forces the whole page to be re-composited on
+   every scroll frame. The grain is decorative, so touch devices skip it. */
+@media (hover: none) and (pointer: coarse) {
+  .grain-overlay {
+    display: none;
+  }
+}
+
 #root {
   min-height: 100vh;
 }

@@ -1,9 +1,18 @@
 import React, { useEffect, useState } from "react";
 import ParticleText from "../ParticleText";
 
+const COARSE_POINTER_QUERY = "(hover: none) and (pointer: coarse)";
+
+// Touch devices have a fraction of the GPU budget and no idle frames to spare,
+// so the same field is sampled coarser, drawn without the glow pass, and stops
+// animating once it settles. Desktop keeps the full treatment.
+const prefersLowPowerField = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia(COARSE_POINTER_QUERY).matches;
+
 // Keep the semantic heading and a readable fallback outside the vendor component.
 export default function ParticleTitle() {
-  const [active, setActive] = useState(false);
+  const [mode, setMode] = useState({ active: false, lowPower: false });
 
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -22,7 +31,11 @@ export default function ParticleTitle() {
       }
     }
     const update = () => {
-      if (mounted) setActive(supported && fontReady && !motion.matches);
+      if (!mounted) return;
+      setMode({
+        active: supported && fontReady && !motion.matches,
+        lowPower: prefersLowPowerField(),
+      });
     };
     update();
     if (supported && document.fonts?.load) {
@@ -37,6 +50,8 @@ export default function ParticleTitle() {
       motion.removeEventListener?.("change", update);
     };
   }, []);
+
+  const { active, lowPower } = mode;
 
   return (
     <h1
@@ -56,14 +71,16 @@ export default function ParticleTitle() {
           fontFamily='"Anton", sans-serif'
           fontWeight={400}
           fontSize="clamp(96px, 20cqw, 232px)"
-          maxParticles={10000}
-          density={4}
+          maxParticles={lowPower ? 4200 : 10000}
+          density={lowPower ? 6 : 4}
           particleSize={2.2}
           scatter={340}
           burstStrength={1.8}
           pointerRepel={42}
           repelRadius={120}
-          idleDrift={0.8}
+          idleDrift={lowPower ? 0 : 0.8}
+          glow={!lowPower}
+          maxDpr={lowPower ? 1.5 : 2}
         />
       ) : (
         <>
